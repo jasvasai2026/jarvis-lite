@@ -34,7 +34,7 @@ h1{color:var(--arc);letter-spacing:3px;text-align:center;text-shadow:0 0 12px va
 </style>
 </head>
 <body>
-<h1>JARVIS Lite v11</h1>
+<h1>JARVIS Lite v12</h1>
 <div class="row">
   <input id="key" type="password" placeholder="Gemini API key" autocomplete="off">
   <select id="lang" aria-label="Mic language">
@@ -120,7 +120,7 @@ function robot(text){
   speechSynthesis.speak(u);
 }
 
-const SITES = {youtube:'https://youtube.com', gmail:'https://mail.google.com', google:'https://google.com', whatsapp:'https://web.whatsapp.com', github:'https://github.com', maps:'https://maps.google.com'};
+const SITES = {chatgpt:'https://chatgpt.com', youtube:'https://youtube.com', gmail:'https://mail.google.com', google:'https://google.com', whatsapp:'https://web.whatsapp.com', github:'https://github.com', maps:'https://maps.google.com'};
 
 function reply(text){ add(text, 'bot'); speak(text); }
 function openSite(url, said = 'Khol diya'){
@@ -206,6 +206,10 @@ async function weather(city){
 async function command(q){
   const t = q.toLowerCase().replace(/[.?!]+$/,'').trim();
   let m;
+  const cq = q.trim().replace(/^(?:(?:hey|ok)\s+)?jarvis[\s,]*/i,'');
+  if((m = cq.match(/^(?:chat ?gpt) (?:se |sa )?(?:poochho|pucho|poocho|pochho|ask)[\s:,]+(.+)$|^ask chat ?gpt[\s:,]+(.+)$/i))){
+    add(q,'me'); openSite('https://chatgpt.com/?q=' + encodeURIComponent(m[1] || m[2]), 'ChatGPT khol raha hoon'); return true;
+  }
   const wq = q.trim().replace(/[.?!]+$/,'').replace(/^(?:(?:hey|ok)\s+)?jarvis[\s,]*/i,'');
   if(!/^(youtube|google) /i.test(wq) && (m = wq.match(/^(.+?) (?:ka|mein|me) (?:mausam|weather)(?: (?:search karo|batao|kya hai|kaisa hai))?$/i)) && !/^(aaj|kal|abhi)$/i.test(m[1])){
     add(q,'me'); await weather(m[1].replace(/^(aaj|abhi) /i,'')); return true;
@@ -270,7 +274,7 @@ async function ask(q){
       method:'POST',
       headers:{'Content-Type':'application/json','x-goog-api-key':key},
       body:JSON.stringify({
-        systemInstruction:{parts:[{text:'You are JARVIS, a concise voice assistant. Reply in the language the user uses; for Roman Urdu or Hinglish reply the same way. Keep answers short. You can only open a website or run a search; you cannot control the device or send anything, so never claim you did. Understand casual phrasing. Return JSON {"reply":string,"action":"none"|"open"|"youtube"|"google"|"message"|"play"|"search"|"weather","value":string}. For open, value is one of youtube, gmail, google, whatsapp, github, maps. For youtube or google, value is the search words. When the user wants a song or video played, use action play: value is the search words. For weather, use action weather: value is only the city name in English. For news, prices or anything that needs current information, use action search: value is the search words. For a WhatsApp message use action message: value is only the message text; in reply, tell the user to pick the named contact and press Send. Never say it was sent. Use an action only when the user asks for it now.'}]},
+        systemInstruction:{parts:[{text:'You are JARVIS, a concise voice assistant. Reply in the language the user uses; for Roman Urdu or Hinglish reply the same way. Keep answers short. You can only open a website or run a search; you cannot control the device or send anything, so never claim you did. Understand casual phrasing. Return JSON {"reply":string,"action":"none"|"open"|"youtube"|"google"|"message"|"play"|"search"|"weather","value":string}. For open, value is one of youtube, gmail, google, whatsapp, github, maps, chatgpt. For youtube or google, value is the search words. When the user wants a song or video played, use action play: value is the search words. For weather, use action weather: value is only the city name in English. For news, prices or anything that needs current information, use action search: value is the search words. For a WhatsApp message use action message: value is only the message text; in reply, tell the user to pick the named contact and press Send. Never say it was sent. Use an action only when the user asks for it now.'}]},
         contents,
         generationConfig:{responseMimeType:'application/json'}
       })
