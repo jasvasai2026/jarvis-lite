@@ -34,7 +34,7 @@ h1{color:var(--arc);letter-spacing:3px;text-align:center;text-shadow:0 0 12px va
 </style>
 </head>
 <body>
-<h1>JARVIS Lite v9</h1>
+<h1>JARVIS Lite v10</h1>
 <div class="row">
   <input id="key" type="password" placeholder="Gemini API key" autocomplete="off">
   <select id="lang" aria-label="Mic language">
@@ -46,6 +46,7 @@ h1{color:var(--arc);letter-spacing:3px;text-align:center;text-shadow:0 0 12px va
 <input id="ytkey" type="password" placeholder="YouTube API key" autocomplete="off">
 <button id="orb" aria-label="Start listening"></button>
 <label style="text-align:center"><input type="checkbox" id="auto"> Hamesha suno ("Jarvis" bol kar)</label>
+<label style="text-align:center"><input type="checkbox" id="natural" checked> Natural AI awaaz</label>
 <p id="status">API key daalo, phir gol button dabao</p>
 <div id="player"></div>
 <div id="log"></div>
@@ -67,7 +68,48 @@ function add(text, who){
 }
 function state(msg, cls){ $('status').textContent = msg; orb.className = cls || ''; }
 
-function speak(text){
+let talking = false, player = null, voiceJob = 0;
+function hush(){ voiceJob++; talking = false; if(player) player.pause(); player = null; speechSynthesis.cancel(); }
+
+function wav(pcm, rate){
+  const h = new DataView(new ArrayBuffer(44));
+  const t = (o, v) => [...v].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+  t(0,'RIFF'); h.setUint32(4, 36 + pcm.length, true); t(8,'WAVEfmt ');
+  h.setUint32(16,16,true); h.setUint16(20,1,true); h.setUint16(22,1,true);
+  h.setUint32(24,rate,true); h.setUint32(28,rate*2,true); h.setUint16(32,2,true); h.setUint16(34,16,true);
+  t(36,'data'); h.setUint32(40, pcm.length, true);
+  return new Blob([h.buffer, pcm], {type:'audio/wav'});
+}
+
+async function speak(text){
+  hush();
+  const key = $('key').value.trim(), job = voiceJob;
+  if(!$('natural').checked || !key) return robot(text);
+  talking = true; state('Awaaz bana raha hoon');
+  try{
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent', {
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({contents:[{role:'user',parts:[{text:text.replace(/[*_#`]/g,'')}]}], generationConfig:{responseModalities:['AUDIO'], speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Charon'}}}}})
+    });
+    const data = await r.json();
+    if(job !== voiceJob) return;
+    const d = data.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData;
+    if(!r.ok || !d) throw new Error(data.error?.message || 'Awaaz nahi mili');
+    const bytes = Uint8Array.from(atob(d.data), c => c.charCodeAt(0));
+    const blob = /l16|pcm/i.test(d.mimeType) ? wav(bytes, +(d.mimeType.match(/rate=(\d+)/)?.[1] || 24000)) : new Blob([bytes], {type:d.mimeType});
+    const url = URL.createObjectURL(blob);
+    player = new Audio(url);
+    player.onended = player.onerror = () => { URL.revokeObjectURL(url); talking = false; state('Tayyar'); };
+    await player.play();
+    state('Bol raha hoon', 'speaking');
+  }catch(e){
+    if(job !== voiceJob) return;
+    talking = false; console.warn(e.message); robot(text);
+  }
+}
+
+function robot(text){
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text.replace(/[*_#`]/g,''));
   u.lang = /[\u0900-\u097F]/.test(text) ? 'hi-IN' : /[\u0600-\u06FF]/.test(text) ? 'ur-PK' : 'en-IN';
@@ -145,9 +187,27 @@ async function webSearch(words){
   }
 }
 
+async function weather(city){
+  state('Mausam dekh raha hoon');
+  try{
+    const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(city))).json();
+    const c = g.results?.[0];
+    if(!c) return reply('Yeh sheher nahi mila: ' + city);
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&current=temperature_2m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=1&timezone=auto`);
+    if(!r.ok) throw new Error(r.status);
+    const w = await r.json();
+    reply(`${c.name}, ${c.country || ''} mein abhi ${Math.round(w.current.temperature_2m)} degree hai. Aaj zyada se zyada ${Math.round(w.daily.temperature_2m_max[0])}, kam se kam ${Math.round(w.daily.temperature_2m_min[0])}, aur barish ka imkaan ${w.daily.precipitation_probability_max[0]} feesad.`);
+    add('Data: Open-Meteo.com', 'bot');
+  }catch(e){ add('Mausam error: ' + e.message, 'bot'); state('Nakaam'); }
+}
+
 async function command(q){
   const t = q.toLowerCase().replace(/[.?!]+$/,'').trim();
   let m;
+  const wq = q.trim().replace(/[.?!]+$/,'').replace(/^(?:(?:hey|ok)\s+)?jarvis[\s,]*/i,'');
+  if(!/^(youtube|google) /i.test(wq) && (m = wq.match(/^(.+?) (?:ka|mein|me) (?:mausam|weather)(?: (?:search karo|batao|kya hai|kaisa hai))?$/i)) && !/^(aaj|kal|abhi)$/i.test(m[1])){
+    add(q,'me'); await weather(m[1].replace(/^(aaj|abhi) /i,'')); return true;
+  }
   const ws = q.trim().replace(/[.?!]+$/,'').replace(/^(?:(?:hey|ok)\s+)?jarvis[\s,]*/i,'');
   if(!/^(youtube|google) /i.test(ws) && (m = ws.match(/^search (?:karo )?(.+)$|^(.+?) (?:search karo|pata karo)$/i))){
     add(q,'me'); await webSearch(m[1] || m[2]); return true;
@@ -189,6 +249,7 @@ function act(raw){
   if(v && (o.action === 'youtube' || o.action === 'google'))
     return openSite((o.action === 'youtube' ? 'https://www.youtube.com/results?search_query=' : 'https://www.google.com/search?q=') + encodeURIComponent(v), said);
   if(v && o.action === 'play') return play(v);
+  if(v && o.action === 'weather') return weather(v);
   if(v && o.action === 'search') return webSearch(v);
   if(v && o.action === 'message')
     return openSite('https://wa.me/?text=' + encodeURIComponent(v), 'Message tayyar kar raha hoon. Contact chuno aur Send dabao.');
@@ -207,7 +268,7 @@ async function ask(q){
       method:'POST',
       headers:{'Content-Type':'application/json','x-goog-api-key':key},
       body:JSON.stringify({
-        systemInstruction:{parts:[{text:'You are JARVIS, a concise voice assistant. Reply in the language the user uses; for Roman Urdu or Hinglish reply the same way. Keep answers short. You can only open a website or run a search; you cannot control the device or send anything, so never claim you did. Understand casual phrasing. Return JSON {"reply":string,"action":"none"|"open"|"youtube"|"google"|"message"|"play"|"search","value":string}. For open, value is one of youtube, gmail, google, whatsapp, github, maps. For youtube or google, value is the search words. When the user wants a song or video played, use action play: value is the search words. For news, weather, prices or anything that needs current information, use action search: value is the search words. For a WhatsApp message use action message: value is only the message text; in reply, tell the user to pick the named contact and press Send. Never say it was sent. Use an action only when the user asks for it now.'}]},
+        systemInstruction:{parts:[{text:'You are JARVIS, a concise voice assistant. Reply in the language the user uses; for Roman Urdu or Hinglish reply the same way. Keep answers short. You can only open a website or run a search; you cannot control the device or send anything, so never claim you did. Understand casual phrasing. Return JSON {"reply":string,"action":"none"|"open"|"youtube"|"google"|"message"|"play"|"search"|"weather","value":string}. For open, value is one of youtube, gmail, google, whatsapp, github, maps. For youtube or google, value is the search words. When the user wants a song or video played, use action play: value is the search words. For weather, use action weather: value is only the city name in English. For news, prices or anything that needs current information, use action search: value is the search words. For a WhatsApp message use action message: value is only the message text; in reply, tell the user to pick the named contact and press Send. Never say it was sent. Use an action only when the user asks for it now.'}]},
         contents,
         generationConfig:{responseMimeType:'application/json'}
       })
@@ -252,8 +313,8 @@ function listen(){
   rec.onend = () => { listening = false; orb.classList.remove('listening'); };
   try{ rec.start(); listening = true; }catch(e){ state('Mic pehle se chal raha hai'); }
 }
-orb.onclick = () => { speechSynthesis.cancel(); listen(); };
-setInterval(() => { if($('auto').checked && !busy && !speechSynthesis.speaking) listen(); }, 1500);
+orb.onclick = () => { hush(); listen(); };
+setInterval(() => { if($('auto').checked && !busy && !talking && !speechSynthesis.speaking) listen(); }, 1500);
 $('form').onsubmit = e => {
   e.preventDefault();
   const q = $('text').value.trim();
@@ -266,7 +327,7 @@ $('ytkey').onchange = () => {
   try{ k ? localStorage.setItem('ytKey', k) : localStorage.removeItem('ytKey'); state(k ? 'YouTube key save ho gayi' : 'YouTube key mita di'); }
   catch(e){ state('Key save nahi ho saki'); }
 };
-$('stop').onclick = () => { $('player').replaceChildren(); speechSynthesis.cancel(); state('Tayyar'); };
+$('stop').onclick = () => { $('player').replaceChildren(); hush(); state('Tayyar'); };
 </script>
 </body>
 </html>
