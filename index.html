@@ -34,7 +34,7 @@ h1{color:var(--arc);letter-spacing:3px;text-align:center;text-shadow:0 0 12px va
 </style>
 </head>
 <body>
-<h1>JARVIS Lite v16</h1>
+<h1>JARVIS Lite v17</h1>
 <div class="row">
   <input id="key" type="password" placeholder="Gemini API key" autocomplete="off">
   <select id="lang" aria-label="Mic language">
@@ -265,7 +265,8 @@ async function command(q){
   if(/^good morning$/i.test(x)){
     add(q,'me');
     let city = ''; try{ city = localStorage.getItem('jarvisCity') || ''; }catch(e){}
-    add('Subah bakhair. Waqt ' + new Date().toLocaleTimeString() + '. Reminder: ' + (reminders.map(r => r.text).join(', ') || 'koi nahi') + '.', 'bot');
+    const h = new Date().getHours();
+    add((h >= 5 && h < 12 ? 'Subah bakhair' : h >= 12 && h < 18 ? 'Assalam o alaikum' : 'Shaam bakhair') + '. Waqt ' + new Date().toLocaleTimeString() + '. Reminder: ' + (reminders.map(r => r.text).join(', ') || 'koi nahi') + '.', 'bot');
     await weather(city || 'Turbat'); return true;
   }
   const cq = q.trim().replace(/^(?:(?:hey|ok)\s+)?jarvis[\s,]*/i,'');
