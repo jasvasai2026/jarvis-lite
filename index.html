@@ -34,7 +34,7 @@ h1{color:var(--arc);letter-spacing:3px;text-align:center;text-shadow:0 0 12px va
 </style>
 </head>
 <body>
-<h1>JARVIS Lite v13</h1>
+<h1>JARVIS Lite v14</h1>
 <div class="row">
   <input id="key" type="password" placeholder="Gemini API key" autocomplete="off">
   <select id="lang" aria-label="Mic language">
@@ -44,6 +44,8 @@ h1{color:var(--arc);letter-spacing:3px;text-align:center;text-shadow:0 0 12px va
   </select>
 </div>
 <input id="ytkey" type="password" placeholder="YouTube API key" autocomplete="off">
+<input id="elkey" type="password" placeholder="ElevenLabs API key (ikhtiyari)" autocomplete="off">
+<input id="elvoice" placeholder="ElevenLabs Voice ID" autocomplete="off">
 <button id="orb" aria-label="Start listening"></button>
 <label style="text-align:center"><input type="checkbox" id="auto"> Hamesha suno ("Jarvis" bol kar)</label>
 <label style="text-align:center"><input type="checkbox" id="natural" checked> Natural AI awaaz</label>
@@ -81,10 +83,42 @@ function wav(pcm, rate){
   return new Blob([h.buffer, pcm], {type:'audio/wav'});
 }
 
+async function playBlob(blob){
+  const url = URL.createObjectURL(blob);
+  player = new Audio(url);
+  player.onended = player.onerror = () => { URL.revokeObjectURL(url); talking = false; state('Tayyar'); };
+  await player.play();
+  state('Bol raha hoon', 'speaking');
+}
+
+async function eleven(text, job){
+  const key = $('elkey').value.trim(), voice = $('elvoice').value.trim();
+  const r = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + encodeURIComponent(voice), {
+    method:'POST',
+    headers:{'Content-Type':'application/json','xi-api-key':key},
+    body:JSON.stringify({text:text.replace(/[*_#`]/g,'').slice(0,600), model_id:'eleven_flash_v2_5'})
+  });
+  if(!r.ok){
+    const e = await r.json().catch(() => ({}));
+    throw new Error(e.detail?.message || r.status);
+  }
+  const blob = await r.blob();
+  if(job === voiceJob) await playBlob(blob);
+}
+
 async function speak(text){
   hush();
   const key = $('key').value.trim(), job = voiceJob;
-  if(!$('natural').checked || !key) return robot(text);
+  if(!$('natural').checked) return robot(text);
+  if($('elkey').value.trim() && $('elvoice').value.trim()){
+    talking = true; state('Awaaz bana raha hoon');
+    try{ return await eleven(text, job); }
+    catch(e){
+      if(job !== voiceJob) return;
+      talking = false; add('ElevenLabs nahi chala: ' + e.message, 'bot');
+    }
+  }
+  if(!key) return robot(text);
   talking = true; state('Awaaz bana raha hoon');
   try{
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent', {
@@ -98,11 +132,7 @@ async function speak(text){
     if(!r.ok || !d) throw new Error(data.error?.message || 'Awaaz nahi mili');
     const bytes = Uint8Array.from(atob(d.data), c => c.charCodeAt(0));
     const blob = /l16|pcm/i.test(d.mimeType) ? wav(bytes, +(d.mimeType.match(/rate=(\d+)/)?.[1] || 24000)) : new Blob([bytes], {type:d.mimeType});
-    const url = URL.createObjectURL(blob);
-    player = new Audio(url);
-    player.onended = player.onerror = () => { URL.revokeObjectURL(url); talking = false; state('Tayyar'); };
-    await player.play();
-    state('Bol raha hoon', 'speaking');
+    await playBlob(blob);
   }catch(e){
     if(job !== voiceJob) return;
     talking = false;
@@ -337,6 +367,14 @@ $('ytkey').onchange = () => {
   try{ k ? localStorage.setItem('ytKey', k) : localStorage.removeItem('ytKey'); state(k ? 'YouTube key save ho gayi' : 'YouTube key mita di'); }
   catch(e){ state('Key save nahi ho saki'); }
 };
+for(const [id, name] of [['elkey','elKey'],['elvoice','elVoice']]){
+  try{ $(id).value = localStorage.getItem(name) || ''; }catch(e){}
+  $(id).onchange = () => {
+    const v = $(id).value.trim();
+    try{ v ? localStorage.setItem(name, v) : localStorage.removeItem(name); state(v ? 'Save ho gaya' : 'Mita diya'); }
+    catch(e){ state('Save nahi ho saka'); }
+  };
+}
 $('stop').onclick = () => { $('player').replaceChildren(); hush(); state('Tayyar'); };
 </script>
 </body>
