@@ -34,7 +34,7 @@ h1{color:var(--arc);letter-spacing:3px;text-align:center;text-shadow:0 0 12px va
 </style>
 </head>
 <body>
-<h1>JARVIS Lite v12</h1>
+<h1>JARVIS Lite v13</h1>
 <div class="row">
   <input id="key" type="password" placeholder="Gemini API key" autocomplete="off">
   <select id="lang" aria-label="Mic language">
@@ -208,7 +208,11 @@ async function command(q){
   let m;
   const cq = q.trim().replace(/^(?:(?:hey|ok)\s+)?jarvis[\s,]*/i,'');
   if((m = cq.match(/^(?:chat ?gpt) (?:se |sa )?(?:poochho|pucho|poocho|pochho|ask)[\s:,]+(.+)$|^ask chat ?gpt[\s:,]+(.+)$/i))){
-    add(q,'me'); openSite('https://chatgpt.com/?q=' + encodeURIComponent(m[1] || m[2]), 'ChatGPT khol raha hoon'); return true;
+    add(q,'me'); const ask_text = m[1] || m[2];
+    let copied = false;
+    try{ await navigator.clipboard.writeText(ask_text); copied = true; }catch(e){}
+    openSite('https://chatgpt.com/?q=' + encodeURIComponent(ask_text), copied ? 'Sawal copy ho gaya. Box khali ho to paste karo.' : 'Copy nahi hua. Sawal yahan se copy karo.');
+    return true;
   }
   const wq = q.trim().replace(/[.?!]+$/,'').replace(/^(?:(?:hey|ok)\s+)?jarvis[\s,]*/i,'');
   if(!/^(youtube|google) /i.test(wq) && (m = wq.match(/^(.+?) (?:ka|mein|me) (?:mausam|weather)(?: (?:search karo|batao|kya hai|kaisa hai))?$/i)) && !/^(aaj|kal|abhi)$/i.test(m[1])){
