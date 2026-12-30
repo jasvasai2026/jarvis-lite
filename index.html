@@ -41,7 +41,7 @@ body{height:auto;min-height:100vh;background:radial-gradient(circle at 50% 25%,#
 </style>
 </head>
 <body>
-<h1>JARVIS Lite v20</h1>
+<h1>JARVIS Lite v21</h1>
 <details id="setup" open><summary>Keys aur settings</summary>
 <div class="row">
   <input id="key" type="password" placeholder="Gemini API key" autocomplete="off">
@@ -67,6 +67,13 @@ body{height:auto;min-height:100vh;background:radial-gradient(circle at 50% 25%,#
 <textarea id="code" rows="8" spellcheck="false" placeholder="HTML yahan likho ya Jarvis se banwao" style="width:100%;font:13px ui-monospace,monospace;color:var(--ink);background:var(--panel)"></textarea>
 <button type="button" id="run">Preview dikhao</button>
 <iframe id="view" title="Preview" sandbox="allow-scripts" style="width:100%;height:300px;background:#fff;border:1px solid #1f5a3d"></iframe>
+</details>
+<details id="gh"><summary>GitHub</summary>
+<input id="ghtoken" type="password" placeholder="GitHub fine-grained token" autocomplete="off" style="width:100%">
+<input id="ghrepo" value="jasvasai2026/jarvis-lite" aria-label="Repo" style="width:100%">
+<input id="ghfile" value="page.html" aria-label="File ka naam" style="width:100%">
+<label>Device se file (ikhtiyari): <input type="file" id="ghpick"></label>
+<div class="row"><button type="button" id="ghsave">GitHub par save karo</button><button type="button" id="ghlist">Files dikhao</button></div>
 </details>
 <div id="log"></div>
 <form class="row" id="form">
@@ -467,7 +474,7 @@ $('ytkey').onchange = () => {
 };
 setInterval(hud, 1000);
 try{ if(localStorage.getItem('jarvisKey')) $('setup').open = false; }catch(e){}
-for(const [id, name] of [['dskey','dsKey'],['brain','brain'],['elkey','elKey'],['elvoice','elVoice']]){
+for(const [id, name] of [['ghtoken','ghToken'],['dskey','dsKey'],['brain','brain'],['elkey','elKey'],['elvoice','elVoice']]){
   try{ $(id).value = localStorage.getItem(name) || (id === 'brain' ? 'gemini' : ''); }catch(e){}
   $(id).onchange = () => {
     const v = $(id).value.trim();
@@ -476,6 +483,35 @@ for(const [id, name] of [['dskey','dsKey'],['brain','brain'],['elkey','elKey'],[
   };
 }
 $('run').onclick = () => { $('view').srcdoc = $('code').value; };
+async function gh(path, opts = {}){
+  const token = $('ghtoken').value.trim(), repo = $('ghrepo').value.trim();
+  if(!token) throw new Error('Pehle GitHub token daalo');
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('Repo aise likho: username/repo');
+  return fetch(`https://api.github.com/repos/${repo}/contents/${path}`, {...opts, cache:'no-store', headers:{Authorization:'Bearer ' + token, Accept:'application/vnd.github+json'}});
+}
+$('ghlist').onclick = async () => {
+  try{
+    const r = await gh(''), d = await r.json();
+    if(!r.ok) throw new Error(d.message);
+    add(d.map(f => f.name).join('\n'), 'bot');
+  }catch(e){ add('GitHub error: ' + e.message, 'bot'); }
+};
+$('ghsave').onclick = async () => {
+  try{
+    const name = $('ghfile').value.trim(), file = $('ghpick').files[0];
+    if(!/^[\w.-]+$/.test(name)) throw new Error('File ke naam mein space ya / nahi');
+    const bytes = file ? new Uint8Array(await file.arrayBuffer()) : new TextEncoder().encode($('code').value);
+    if(!bytes.length) throw new Error('Save karne ko kuch nahi');
+    const old = await gh(name), d = await old.json();
+    if(!old.ok && old.status !== 404) throw new Error(d.message);
+    if(!confirm((old.ok ? 'BADLEGI: ' : 'Nayi file: ') + name + '\nSource: ' + (file ? file.name : 'code box') + '\nRepo: ' + $('ghrepo').value + '\nSave karun?')) return;
+    let bin = ''; for(const b of bytes) bin += String.fromCharCode(b);
+    const r = await gh(name, {method:'PUT', body:JSON.stringify({message:'JARVIS: ' + name, content:btoa(bin), ...(old.ok && {sha:d.sha})})});
+    if(!r.ok) throw new Error((await r.json()).message);
+    $('ghpick').value = '';
+    add('GitHub par save ho gayi: ' + name, 'bot');
+  }catch(e){ add('GitHub error: ' + e.message, 'bot'); }
+};
 $('stop').onclick = () => { $('player').replaceChildren(); hush(); state('Tayyar'); };
 </script>
 </body>
