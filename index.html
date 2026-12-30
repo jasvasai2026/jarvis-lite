@@ -34,7 +34,7 @@ h1{color:var(--arc);letter-spacing:3px;text-align:center;text-shadow:0 0 12px va
 </style>
 </head>
 <body>
-<h1>JARVIS Lite v10</h1>
+<h1>JARVIS Lite v11</h1>
 <div class="row">
   <input id="key" type="password" placeholder="Gemini API key" autocomplete="off">
   <select id="lang" aria-label="Mic language">
@@ -105,7 +105,9 @@ async function speak(text){
     state('Bol raha hoon', 'speaking');
   }catch(e){
     if(job !== voiceJob) return;
-    talking = false; console.warn(e.message); robot(text);
+    talking = false;
+    add('Robot awaaz istemal ho rahi hai. ' + (/quota|billing|rate/i.test(e.message) ? 'Natural awaaz ki limit hai.' : 'Wajah: ' + e.message), 'bot');
+    robot(text);
   }
 }
 
