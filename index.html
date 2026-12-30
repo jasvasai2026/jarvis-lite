@@ -34,7 +34,7 @@ h1{color:var(--arc);letter-spacing:3px;text-align:center;text-shadow:0 0 12px va
 </style>
 </head>
 <body>
-<h1>JARVIS Lite v7</h1>
+<h1>JARVIS Lite v8</h1>
 <div class="row">
   <input id="key" type="password" placeholder="Gemini API key" autocomplete="off">
   <select id="lang" aria-label="Mic language">
@@ -106,9 +106,49 @@ async function play(words){
   }catch(e){ add('YouTube error: ' + e.message, 'bot'); state('Nakaam'); }
 }
 
+async function webSearch(words){
+  const key = $('key').value.trim();
+  if(!key) return reply('Pehle API key daalo');
+  state('Google par dhoond raha hoon');
+  try{
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({contents:[{role:'user',parts:[{text:'Search the web and answer briefly, in the language of this request: ' + words}]}], tools:[{google_search:{}}]})
+    });
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.error?.message || r.status);
+    const c = data.candidates?.[0];
+    const a = c?.content?.parts?.map(p => p.text || '').join('');
+    if(!a) throw new Error('Khali jawab aaya');
+    reply(a);
+    const g = c.groundingMetadata;
+    for(const x of (g?.groundingChunks || []).slice(0,5)){
+      if(!x.web?.uri?.startsWith('https://')) continue;
+      const l = document.createElement('a');
+      l.href = x.web.uri; l.target = '_blank'; l.rel = 'noopener'; l.textContent = x.web.title || x.web.uri;
+      l.style.cssText = 'display:block;color:var(--arc)';
+      $('log').append(l);
+    }
+    if(g?.searchEntryPoint?.renderedContent){
+      const f = document.createElement('iframe');
+      f.sandbox = 'allow-popups allow-popups-to-escape-sandbox';
+      f.srcdoc = '<base target="_blank">' + g.searchEntryPoint.renderedContent;
+      f.title = 'Google search suggestions';
+      f.style.cssText = 'width:100%;height:60px;border:0';
+      $('log').append(f);
+    }
+    $('log').scrollTop = $('log').scrollHeight;
+  }catch(e){ add('Search error: ' + e.message, 'bot'); state('Nakaam'); }
+}
+
 async function command(q){
   const t = q.toLowerCase().replace(/[.?!]+$/,'').trim();
   let m;
+  const ws = q.trim().replace(/[.?!]+$/,'').replace(/^(?:(?:hey|ok)\s+)?jarvis[\s,]*/i,'');
+  if(!/^(youtube|google) /i.test(ws) && (m = ws.match(/^search (?:karo )?(.+)$|^(.+?) (?:search karo|pata karo)$/i))){
+    add(q,'me'); await webSearch(m[1] || m[2]); return true;
+  }
   const song = q.trim().replace(/[.?!]+$/,'').replace(/^(?:(?:hey|ok)\s+)?jarvis[\s,]*/i,'');
   if((m = song.match(/^play (.+)$|^(.+?) (?:chalao|chala do|chalado|bajao|baja do|play karo)$/i))){
     add(q,'me'); await play(m[1] || m[2]); return true;
@@ -146,6 +186,7 @@ function act(raw){
   if(v && (o.action === 'youtube' || o.action === 'google'))
     return openSite((o.action === 'youtube' ? 'https://www.youtube.com/results?search_query=' : 'https://www.google.com/search?q=') + encodeURIComponent(v), said);
   if(v && o.action === 'play') return play(v);
+  if(v && o.action === 'search') return webSearch(v);
   if(v && o.action === 'message')
     return openSite('https://wa.me/?text=' + encodeURIComponent(v), 'Message tayyar kar raha hoon. Contact chuno aur Send dabao.');
   reply(said);
@@ -163,7 +204,7 @@ async function ask(q){
       method:'POST',
       headers:{'Content-Type':'application/json','x-goog-api-key':key},
       body:JSON.stringify({
-        systemInstruction:{parts:[{text:'You are JARVIS, a concise voice assistant. Reply in the language the user uses; for Roman Urdu or Hinglish reply the same way. Keep answers short. You can only open a website or run a search; you cannot control the device or send anything, so never claim you did. Understand casual phrasing. Return JSON {"reply":string,"action":"none"|"open"|"youtube"|"google"|"message"|"play","value":string}. For open, value is one of youtube, gmail, google, whatsapp, github, maps. For youtube or google, value is the search words. When the user wants a song or video played, use action play: value is the search words. For a WhatsApp message use action message: value is only the message text; in reply, tell the user to pick the named contact and press Send. Never say it was sent. Use an action only when the user asks for it now.'}]},
+        systemInstruction:{parts:[{text:'You are JARVIS, a concise voice assistant. Reply in the language the user uses; for Roman Urdu or Hinglish reply the same way. Keep answers short. You can only open a website or run a search; you cannot control the device or send anything, so never claim you did. Understand casual phrasing. Return JSON {"reply":string,"action":"none"|"open"|"youtube"|"google"|"message"|"play"|"search","value":string}. For open, value is one of youtube, gmail, google, whatsapp, github, maps. For youtube or google, value is the search words. When the user wants a song or video played, use action play: value is the search words. For news, weather, prices or anything that needs current information, use action search: value is the search words. For a WhatsApp message use action message: value is only the message text; in reply, tell the user to pick the named contact and press Send. Never say it was sent. Use an action only when the user asks for it now.'}]},
         contents,
         generationConfig:{responseMimeType:'application/json'}
       })
