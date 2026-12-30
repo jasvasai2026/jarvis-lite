@@ -34,7 +34,7 @@ h1{color:var(--arc);letter-spacing:3px;text-align:center;text-shadow:0 0 12px va
 </style>
 </head>
 <body>
-<h1>JARVIS Lite v8</h1>
+<h1>JARVIS Lite v9</h1>
 <div class="row">
   <input id="key" type="password" placeholder="Gemini API key" autocomplete="off">
   <select id="lang" aria-label="Mic language">
@@ -139,7 +139,10 @@ async function webSearch(words){
       $('log').append(f);
     }
     $('log').scrollTop = $('log').scrollHeight;
-  }catch(e){ add('Search error: ' + e.message, 'bot'); state('Nakaam'); }
+  }catch(e){
+    if(/quota|billing|rate/i.test(e.message)) return openSite('https://www.google.com/search?q=' + encodeURIComponent(words), 'Andar wali search ki limit hai, Google naye tab mein khol raha hoon.');
+    add('Search error: ' + e.message, 'bot'); state('Nakaam');
+  }
 }
 
 async function command(q){
