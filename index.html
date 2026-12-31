@@ -41,7 +41,7 @@ body{height:auto;min-height:100vh;background:radial-gradient(circle at 50% 25%,#
 </style>
 </head>
 <body>
-<h1>JARVIS Lite v23</h1>
+<h1>JARVIS Lite v24</h1>
 <details id="setup" open><summary>Keys aur settings</summary>
 <div class="row">
   <input id="key" type="password" placeholder="Gemini API key" autocomplete="off">
@@ -79,7 +79,7 @@ body{height:auto;min-height:100vh;background:radial-gradient(circle at 50% 25%,#
 <div id="log"></div>
 <div class="row"><input type="file" id="attach" accept="image/png,image/jpeg,image/webp,application/pdf,.txt,.md,.csv,.html,.js,.py,.json" aria-label="Sawal ke saath file"><button type="button" id="mark">Chart mark karo</button><button type="button" id="clear">Chat mitao</button></div>
 <form class="row" id="form">
-  <input id="text" placeholder="Ya yahan likho">
+  <input id="text" placeholder="Likho: chart mark karo, preview dikhao...">
   <button>Bhejo</button>
   <button type="button" id="stop">Chup</button>
 </form>
@@ -404,6 +404,18 @@ function act(raw){
 }
 
 async function ask(q){
+  const t0 = q.trim().toLowerCase().replace(/[.?!]+$/,'').replace(/^(?:(?:hey|ok)\s+)?jarvis[\s,]*/,'');
+  const box = [
+    [/(chart|chat|image|tasveer).*(mark|analy[sz]|analise)|liquidity|order ?block|\bfvg\b|trend ?line/, 'mark', () => $('attach').files[0]],
+    [/^(chat mitao|chat saaf karo|clear chat)$/, 'clear'],
+    [/^preview( dikhao)?$/, 'run'],
+    [/^github( ki)? files( dikhao)?$/, 'ghlist'],
+    [/^github (par|pe) save( karo)?$/, 'ghsave']
+  ];
+  for(const [re, id, ok] of box){
+    if(re.test(t0) && (!ok || ok())){ if(id !== 'clear') add(q, 'me'); return $(id).onclick(); }
+  }
+  if(/^(file|image|tasveer) (lagao|chuno|upload karo)$/.test(t0)) return $('attach').click();
   const file = $('attach').files[0];
   if(!file && await command(q)) return;
   const ds = $('dskey').value.trim(), useDs = $('brain').value === 'deepseek';
@@ -568,7 +580,7 @@ $('mark').onclick = async () => {
   try{
     const url = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(file); });
     const img = new Image(); img.src = url; await img.decode();
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent`, {
       method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':key},
       body:JSON.stringify({generationConfig:{responseMimeType:'application/json'}, contents:[{role:'user', parts:[{inlineData:{mimeType:file.type, data:url.split(',')[1]}},
         {text:'Educational chart markup. Return JSON {"marks":[{"type":"liquidity"|"ob"|"fvg"|"trendline","x1":n,"y1":n,"x2":n,"y2":n,"label":string}],"note":string}. Coordinates are 0-1000 relative to image width and height. ob and fvg are boxes (two corners); liquidity and trendline are lines (two end points). At most 8 marks, only ones clearly visible on the candles; return none if this is not a price chart. note: short Roman Urdu description and what is uncertain. No buy, sell, entry or target advice.'}]}]})
